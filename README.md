@@ -22,7 +22,7 @@ Página web para agregar un periodo de nómina al archivo de acumulado anual (Ex
 - Si el acumulado no tiene la columna `4000-TOTAL PROVISIONES`, la agrega antes de las provisiones como fórmula (suma de los conceptos 4-xxx) en todos los periodos.
 - Verifica el cuadre contra el renglón Total de la nómina y el neto por empleado, y avisa si la nómina ya estaba cargada.
 
-Quedan por capturar a mano los datos que no vienen en el reporte de nómina: Subsidio Causado, UUID e Importe timbrado.
+Quedan por capturar a mano los datos que no vienen en el reporte de nómina: Subsidio Causado, Num Prima Dom (número de domingos, del que depende el exento de la prima dominical), UUID e Importe timbrado.
 
 ## Publicación
 

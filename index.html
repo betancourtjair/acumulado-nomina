@@ -583,10 +583,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
             porDig[srcByCol[c].code[0]] = (porDig[srcByCol[c].code[0]] || 0) + v;
             sumCols[srcByCol[c].i] = (sumCols[srcByCol[c].i] || 0) + v;
           }
-        } else if (c === K.numPD) {
-          v = 0;
-          if (pdMap && iSD >= 0) { const pd = Number(src[pdMap.i]) || 0, sd = Number(src[iSD]) || 0; if (pd > 0 && sd > 0) { v = Math.round(pd / (sd * 0.25)); rep.primaDom++; } }
-        } else if (codeCols.has(c) || zeroCols[c] || c === K.subs) v = 0;
+        } else if (codeCols.has(c) || zeroCols[c] || c === K.subs || c === K.numPD) v = 0;
         else has = false;
         if (!has) { if (tc) out += cellXml(cl.final, r, s, null); continue; }
         if (c === K.clave && typeof v !== 'number' && v !== '' && !isNaN(Number(v))) v = Number(v);
@@ -611,7 +608,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     rep.totalesOk = rep.totales.every((t) => Math.abs(t.nomina - t.cargado) < 0.011);
     rep.nuevos = mp.ins.map((x) => ({ concepto: x.h, columna: colName(x.newCol), total: !!x.total }));
     rep.ignoradas = mp.ignoradas;
-    for (const name of ['SUBSIDIO CAUSADO', 'UUID', 'IMPORTE TIMBRADO']) if (an.byNorm[name] && !srcByCol[an.byNorm[name]]) rep.pendientes.push(an.headers[an.byNorm[name]]);
+    for (const name of ['SUBSIDIO CAUSADO', 'NUM PRIMA DOM', 'UUID', 'IMPORTE TIMBRADO']) if (an.byNorm[name] && !srcByCol[an.byNorm[name]]) rep.pendientes.push(an.headers[an.byNorm[name]]);
 
     // --- reescritura de las filas existentes ---
     const insByP = mp.ins;
@@ -868,7 +865,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     if (r.nuevos.length) h += note('warn', 'Columnas nuevas: ' + r.nuevos.map((n) => esc(n.concepto) + ' → ' + n.columna).join(', ') + '. Revisa si deben entrar a gravable / exento / acumulables y a las tablas dinámicas.');
     if (r.sinHistorial.length) h += note('warn', r.sinHistorial.length + ' empleado(s) sin historial en el acumulado: ' + r.sinHistorial.map((x) => esc(x.clave)).join(', ') + '. Descripción y Reg Pat se tomaron de su centro de costo; revísalos.');
     if (r.regpatSinDato.length) h += note('bad', 'Sin REG PAT (no hay historial ni centro de costo conocido): ' + r.regpatSinDato.map(esc).join(', ') + '. Captúralo a mano: de él depende la base de ISN.');
-    if (r.pendientes.length) h += note('info', 'Quedan por capturar porque no vienen en la nómina: ' + r.pendientes.map(esc).join(', ') + '.' + (r.primaDom ? ' "Num Prima Dom" se calculó en ' + r.primaDom + ' fila(s) como prima dominical ÷ (25% del salario diario).' : ''));
+    if (r.pendientes.length) h += note('info', 'Quedan por capturar porque no vienen en la nómina: ' + r.pendientes.map(esc).join(', ') + '. Subsidio Causado y Num Prima Dom quedan en 0 mientras tanto; sin el número de domingos, la prima dominical se va completa a gravado.');
     h += note('info', 'Al abrir el archivo, Excel recalcula todo y actualiza las tablas dinámicas ligadas a esta pestaña (Acum x Empleado y Acum Importes). Si aparece el aviso de vista protegida, da clic en "Habilitar edición".');
     h += '<details><summary>Cuadre por concepto</summary><table><tr><th>Concepto</th><th class="num">Total nómina</th><th class="num">Cargado</th></tr>' +
       r.totales.map((t) => '<tr><td>' + esc(t.concepto) + '</td><td class="num">' + money(t.nomina) + '</td><td class="num">' + money(t.cargado) + '</td></tr>').join('') + '</table></details>';
