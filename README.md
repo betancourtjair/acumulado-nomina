@@ -18,7 +18,8 @@ Página web para agregar un periodo de nómina al archivo de acumulado anual (Ex
 - Recorre y amplía los totales (`SUBTOTAL`), el bloque de base gravable de ISN (`SUMIFS`), el autofiltro y los formatos condicionales.
 - Si la nómina trae un **concepto que no existe** en el acumulado, agrega la columna en orden numérico dentro de su grupo, con ceros en los periodos anteriores, y lo avisa.
 - Amplía el origen de las **tablas dinámicas** ligadas a esa pestaña y las marca para actualizarse al abrir el archivo en Excel.
-- Descripción, Departamento y Reg Pat se toman del historial del empleado (o de su centro de costo si es de nuevo ingreso).
+- Descripción y Reg Pat se toman del historial del empleado (o de su centro de costo si es de nuevo ingreso); Departamento se toma de la nómina.
+- Si el acumulado no tiene la columna `4000-TOTAL PROVISIONES`, la agrega antes de las provisiones como fórmula (suma de los conceptos 4-xxx) en todos los periodos.
 - Verifica el cuadre contra el renglón Total de la nómina y el neto por empleado, y avisa si la nómina ya estaba cargada.
 
 Quedan por capturar a mano los datos que no vienen en el reporte de nómina: Subsidio Causado, UUID e Importe timbrado.

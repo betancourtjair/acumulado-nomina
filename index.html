@@ -202,8 +202,8 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
       const c1 = a.c, c2 = b.c, r1 = a.r, r2_ = b.r;
       if (ins.length) {
         if (attach && c1 < c2) {
-          a.c = c1 + cnt((i) => i.P < c1 || (i.P === c1 && i.left));
-          b.c = mc(c2) + cnt((i) => i.P === c2 + 1 && i.left);
+          a.c = c1 + cnt((i) => i.P < c1 || (i.P === c1 && (i.left || i.solo)));
+          b.c = mc(c2) + cnt((i) => i.P === c2 + 1 && i.left && !i.solo);
         } else { a.c = mc(c1); b.c = mc(c2); }
       }
       if (rows && n && !ref.colsOnly) {
@@ -327,7 +327,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
       for (const c of cells) {
         if (c.fAttrs && /t="shared"/.test(c.fAttrs) && attr(c.fAttrs, 'ref')) shared[attr(c.fAttrs, 'si')] = { c: c.c, r: c.r, text: c.fText, ref: attr(c.fAttrs, 'ref') };
         if (want.has(c.c)) vals[c.c] = cellValue(c, sst);
-        else if (netoSet.has(c.c) && !c.fAttrs) { const v = cellValue(c, sst); if (typeof v === 'number') neto += v; }
+        else if (netoSet.has(c.c) && c.fAttrs == null) { const v = cellValue(c, sst); if (typeof v === 'number') neto += v; }
       }
       row.vals = vals; row.neto = neto;
       if (typeof vals[K.periodo] === 'number' && vals[K.clave] != null && vals[K.clave] !== '') lastData = row.r;
@@ -383,7 +383,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
 
   /* Relaciona columnas de la nómina con las del acumulado. */
   function buildMapping(an, nom) {
-    const map = []; const nuevos = []; const ignoradas = []; let iNeto = -1;
+    const map = []; const nuevos = []; const ignoradas = []; let iNeto = -1; const totNuevos = []; const checks = [];
     const usados = new Set();
     nom.hdr.forEach((h, i) => {
       if (!h) return;
@@ -394,8 +394,12 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
         return;
       }
       if (/^\d{4}\s*-/.test(n)) { // totales del reporte (3000-SALARIO NETO, 4000-TOTAL PROVISIONES)
-        if (/NETO/.test(n)) iNeto = i;
-        ignoradas.push(h); return;
+        if (/NETO/.test(n)) { iNeto = i; ignoradas.push(h); return; }
+        const dig = n[0], hayGrupo = Object.keys(an.codeCol).some((k) => k[0] === dig);
+        if (an.byNorm[n]) checks.push({ i, h, dig });            // ya existe en el acumulado (fórmula)
+        else if (hayGrupo) { totNuevos.push({ i, h, dig }); checks.push({ i, h, dig }); }
+        else ignoradas.push(h);
+        return;
       }
       let col = null;
       if (n === 'PUESTO') col = an.byNorm['NUEVO PUESTO'] || an.byNorm['PUESTO'];
@@ -420,10 +424,14 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
       }
       ins.push({ P, left, code: nv.code, h: nv.h, i: nv.i });
     }
-    ins.sort((a, b) => a.P - b.P || (a.left === b.left ? (a.code < b.code ? -1 : 1) : (a.left ? -1 : 1)));
+    for (const t of totNuevos) { // total del grupo: una columna antes del primer concepto del grupo, como fórmula
+      const grp = codes.filter((x) => x.k[0] === t.dig);
+      ins.push({ P: grp[0].c, left: false, solo: true, total: true, dig: t.dig, code: t.dig + '000', h: t.h, i: t.i });
+    }
+    ins.sort((a, b) => a.P - b.P || ((b.solo ? 1 : 0) - (a.solo ? 1 : 0)) || (a.left === b.left ? (a.code < b.code ? -1 : 1) : (a.left ? -1 : 1)));
     const pos = {}; // columna final de cada concepto nuevo
     ins.forEach((x, idx) => { x.newCol = x.P + idx; pos[x.code] = x.newCol; });
-    return { map, ins, ignoradas, iNeto };
+    return { map, ins, ignoradas, iNeto, checks };
   }
 
   // ---------- revisión previa ----------
@@ -442,7 +450,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     return {
       hoja: book.sheetName, ultimaFila: an.lastData, ultimoPeriodo: an.lastPer, ultimoMes: an.lastMes, ultimaDesc: an.lastDesc,
       mesMap: an.mesMap, empleados: nom.emps.length, mapeadas: mp.map.length,
-      nuevos: mp.ins.map((x) => ({ concepto: x.h, columna: colName(x.newCol) })), ignoradas: mp.ignoradas,
+      nuevos: mp.ins.map((x) => ({ concepto: x.h, columna: colName(x.newCol), total: !!x.total })), ignoradas: mp.ignoradas,
       duplicado: duplicado ? { periodo: duplicado.periodo, desc: duplicado.desc } : null, grupos: Object.values(an.grupos).map((g) => ({ periodo: g.periodo, desc: g.desc, n: g.n })),
     };
   }
@@ -472,7 +480,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
       if (rEnd >= at || (mp.ins.length && multiCol)) unshare.add(si);
     }
     const explicit = (cell) => {
-      if (!cell.fAttrs) return null;
+      if (cell.fAttrs == null) return null;
       if (/t="shared"/.test(cell.fAttrs)) {
         const g = an.shared[attr(cell.fAttrs, 'si')];
         if (!g) return cell.fText || null;
@@ -488,7 +496,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     const CANON = 500000;
     const fStats = {}; // col -> {n, forms:{canon:count}}
     for (const row of tail) for (const c of row.cells) {
-      if (!c.fAttrs) continue;
+      if (c.fAttrs == null) continue;
       const t = explicit(c); if (t == null) continue;
       const canon = shiftRel(t, CANON - row.r, 0);
       const o = (fStats[c.c] = fStats[c.c] || { n: 0, forms: {} }); o.n++; o.forms[canon] = (o.forms[canon] || 0) + 1;
@@ -505,7 +513,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     {
       const cnt = {};
       for (const row of tail) for (const c of row.cells) {
-        if (c.fAttrs) continue;
+        if (c.fAttrs != null) continue;
         const v = /<v>([^<]*)<\/v>/.exec(c.inner);
         if (v && !c.t && Number(v[1]) === 0) cnt[c.c] = (cnt[c.c] || 0) + 1;
       }
@@ -535,17 +543,25 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     for (const x of mp.ins) colList.push({ final: x.newCol, ins: x });
     colList.sort((a, b) => a.final - b.final);
 
+    const sumaGrupo = (dig, r) => {
+      const cs = Object.keys(an.codeCol).filter((k) => k[0] === dig).map((k) => M.mc(an.codeCol[k]))
+        .concat(mp.ins.filter((x) => !x.total && x.code[0] === dig).map((x) => x.newCol));
+      return 'SUM(' + colName(Math.min.apply(null, cs)) + r + ':' + colName(Math.max.apply(null, cs)) + r + ')';
+    };
+    rep.diferenciasTotales = [];
     nom.emps.forEach((src, idx) => {
       const r = at + idx; let out = '<row r="' + r + '"' + rowAttrs + '>';
       const emp = String(src[nom.iClave]);
       const cc = iCC >= 0 && src[iCC] != null ? String(src[iCC]).trim() : '';
       const hist = an.empHist[emp] || an.ccMap[cc] || null;
       if (!an.empHist[emp]) rep.sinHistorial.push({ clave: emp, cc, origen: an.ccMap[cc] ? 'centro de costo' : 'nómina' });
-      let perc = 0;
+      let perc = 0; const porDig = {};
       for (const cl of colList) {
         if (cl.ins) { // concepto nuevo
           const nb = tplCells[cl.ins.left ? cl.ins.P - 1 : cl.ins.P];
+          if (cl.ins.total) { out += '<c r="' + colName(cl.final) + r + '"' + (nb && nb.s != null ? ' s="' + nb.s + '"' : '') + '><f>' + sumaGrupo(cl.ins.dig, r) + '</f></c>'; continue; }
           const v = src[cl.ins.i]; const num = typeof v === 'number' ? v : 0;
+          porDig[cl.ins.code[0]] = (porDig[cl.ins.code[0]] || 0) + num;
           if (cl.ins.code[0] === '1' || cl.ins.code[0] === '2') perc += num;
           sumCols['n' + cl.ins.i] = (sumCols['n' + cl.ins.i] || 0) + num;
           out += cellXml(cl.final, r, nb ? nb.s : null, num); continue;
@@ -558,13 +574,13 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
         else if (c === K.desc) v = opts.descripcion;
         else if (fCols[c]) { out += '<c r="' + colName(cl.final) + r + '"' + (s != null ? ' s="' + s + '"' : '') + '><f>' + shiftRel(fCols[c], r - CANON, 0) + '</f></c>'; continue; }
         else if (c === K.descr) v = hist && hist.descr != null ? hist.descr : (iDescr >= 0 ? src[iDescr] : null);
-        else if (c === K.depto) v = hist && hist.depto != null ? hist.depto : (iDescr >= 0 ? src[iDescr] : null);
         else if (c === K.regpat) { v = hist ? hist.regpat : null; if (v == null) rep.regpatSinDato.push(emp); }
         else if (srcByCol[c]) {
           v = src[srcByCol[c].i];
           if (srcByCol[c].code) {
             if (typeof v !== 'number') v = Number(v) || 0;
             if (srcByCol[c].code[0] === '1' || srcByCol[c].code[0] === '2') perc += v;
+            porDig[srcByCol[c].code[0]] = (porDig[srcByCol[c].code[0]] || 0) + v;
             sumCols[srcByCol[c].i] = (sumCols[srcByCol[c].i] || 0) + v;
           }
         } else if (c === K.numPD) {
@@ -578,16 +594,22 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
       }
       out += '</row>';
       newRows.push(out);
+      for (const ck of mp.checks) {
+        const nv = src[ck.i]; if (typeof nv !== 'number') continue;
+        sumCols['t' + ck.i] = (sumCols['t' + ck.i] || 0) + (porDig[ck.dig] || 0);
+        if (Math.abs(r2(nv) - r2(porDig[ck.dig] || 0)) > 0.011) rep.diferenciasTotales.push({ clave: emp, concepto: ck.h, nomina: r2(nv), calculado: r2(porDig[ck.dig] || 0) });
+      }
       if (mp.iNeto >= 0 && typeof src[mp.iNeto] === 'number' && Math.abs(r2(perc) - r2(src[mp.iNeto])) > 0.011)
         rep.diferenciasNeto.push({ clave: emp, nomina: r2(src[mp.iNeto]), calculado: r2(perc) });
     });
     // cuadre contra el renglón Total de la nómina
     if (nom.total) {
       for (const m of mp.map) if (m.code && typeof nom.total[m.i] === 'number') rep.totales.push({ concepto: m.h, nomina: r2(nom.total[m.i]), cargado: r2(sumCols[m.i] || 0) });
-      for (const x of mp.ins) if (typeof nom.total[x.i] === 'number') rep.totales.push({ concepto: x.h, nomina: r2(nom.total[x.i]), cargado: r2(sumCols['n' + x.i] || 0) });
+      for (const x of mp.ins) if (!x.total && typeof nom.total[x.i] === 'number') rep.totales.push({ concepto: x.h, nomina: r2(nom.total[x.i]), cargado: r2(sumCols['n' + x.i] || 0) });
+      for (const ck of mp.checks) if (typeof nom.total[ck.i] === 'number') rep.totales.push({ concepto: ck.h, nomina: r2(nom.total[ck.i]), cargado: r2(sumCols['t' + ck.i] || 0) });
     }
     rep.totalesOk = rep.totales.every((t) => Math.abs(t.nomina - t.cargado) < 0.011);
-    rep.nuevos = mp.ins.map((x) => ({ concepto: x.h, columna: colName(x.newCol) }));
+    rep.nuevos = mp.ins.map((x) => ({ concepto: x.h, columna: colName(x.newCol), total: !!x.total }));
     rep.ignoradas = mp.ignoradas;
     for (const name of ['SUBSIDIO CAUSADO', 'UUID', 'IMPORTE TIMBRADO']) if (an.byNorm[name] && !srcByCol[an.byNorm[name]]) rep.pendientes.push(an.headers[an.byNorm[name]]);
 
@@ -638,7 +660,9 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
           if (!nb && row.r !== 1) continue;
           const s = nb ? nb.s : null; let xml;
           if (row.r === 1) xml = cellXml(x.newCol, newR, s, x.h, true);
-          else if (row.r <= an.lastData) xml = cellXml(x.newCol, newR, s, 0);
+          else if (row.r <= an.lastData) xml = x.total
+            ? '<c r="' + colName(x.newCol) + newR + '"' + (s != null ? ' s="' + s + '"' : '') + '><f>' + sumaGrupo(x.dig, newR) + '</f></c>'
+            : cellXml(x.newCol, newR, s, 0);
           else if (nb.fAttrs != null) {
             const base = nb.expl != null ? nb.expl : explicit(nb);
             const moved = shiftRel(mapF(base), 0, x.newCol - M.mc(nbOrig));
@@ -799,6 +823,8 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
         '<dt>Empleados en la nómina</dt><dd>' + pv.empleados + ' → filas ' + (pv.ultimaFila + 1) + ' a ' + (pv.ultimaFila + pv.empleados) + '</dd>' +
         '<dt>Columnas que se pegan</dt><dd>' + pv.mapeadas + '</dd>';
       let h = '';
+      const pvTot = pv.nuevos.filter((n) => n.total); pv.nuevos = pv.nuevos.filter((n) => !n.total);
+      if (pvTot.length) h += note('info', 'Se agregará ' + pvTot.map((n) => esc(n.concepto) + ' en la columna ' + n.columna).join(', ') + ' como fórmula (suma de los conceptos de su grupo) en todos los periodos.');
       if (pv.nuevos.length) h += note('warn', '<b>Conceptos nuevos que se agregarán como columna:</b> ' + pv.nuevos.map((n) => esc(n.concepto) + ' (columna ' + n.columna + ')').join(', ') +
         '. Entran a Total percepciones / deducciones según su tipo, pero revisa a mano si deben sumarse a Total gravable, Total exento e Ingresos acumulables, y agrégalos a las tablas dinámicas si los quieres ver ahí.');
       if (pv.duplicado) {
@@ -836,8 +862,11 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
       : 'Hay conceptos que <b>no cuadran</b> contra el renglón Total de la nómina; revisa la tabla.');
     if (r.diferenciasNeto.length) h += note('bad', r.diferenciasNeto.length + ' empleado(s) con neto distinto al de la nómina: ' + r.diferenciasNeto.slice(0, 8).map((d) => esc(d.clave) + ' (' + money(d.nomina) + ' vs ' + money(d.calculado) + ')').join(', ') + (r.diferenciasNeto.length > 8 ? '…' : ''));
     else h += note('ok', 'El neto por empleado (percepciones + deducciones) coincide con el 3000-SALARIO NETO de la nómina.');
+    if (r.diferenciasTotales.length) h += note('bad', r.diferenciasTotales.length + ' empleado(s) donde el total del reporte no coincide con la suma de sus conceptos: ' + r.diferenciasTotales.slice(0, 8).map((d) => esc(d.clave) + ' · ' + esc(d.concepto) + ' (' + money(d.nomina) + ' vs ' + money(d.calculado) + ')').join(', '));
+    const rTot = r.nuevos.filter((n) => n.total); r.nuevos = r.nuevos.filter((n) => !n.total);
+    if (rTot.length) h += note('ok', 'Columna agregada: ' + rTot.map((n) => esc(n.concepto) + ' → ' + n.columna).join(', ') + ', como fórmula en todos los periodos; coincide con el importe de la nómina.');
     if (r.nuevos.length) h += note('warn', 'Columnas nuevas: ' + r.nuevos.map((n) => esc(n.concepto) + ' → ' + n.columna).join(', ') + '. Revisa si deben entrar a gravable / exento / acumulables y a las tablas dinámicas.');
-    if (r.sinHistorial.length) h += note('warn', r.sinHistorial.length + ' empleado(s) sin historial en el acumulado: ' + r.sinHistorial.map((x) => esc(x.clave)).join(', ') + '. Descripción, Departamento y Reg Pat se tomaron de su centro de costo; revísalos.');
+    if (r.sinHistorial.length) h += note('warn', r.sinHistorial.length + ' empleado(s) sin historial en el acumulado: ' + r.sinHistorial.map((x) => esc(x.clave)).join(', ') + '. Descripción y Reg Pat se tomaron de su centro de costo; revísalos.');
     if (r.regpatSinDato.length) h += note('bad', 'Sin REG PAT (no hay historial ni centro de costo conocido): ' + r.regpatSinDato.map(esc).join(', ') + '. Captúralo a mano: de él depende la base de ISN.');
     if (r.pendientes.length) h += note('info', 'Quedan por capturar porque no vienen en la nómina: ' + r.pendientes.map(esc).join(', ') + '.' + (r.primaDom ? ' "Num Prima Dom" se calculó en ' + r.primaDom + ' fila(s) como prima dominical ÷ (25% del salario diario).' : ''));
     h += note('info', 'Al abrir el archivo, Excel recalcula todo y actualiza las tablas dinámicas ligadas a esta pestaña (Acum x Empleado y Acum Importes). Si aparece el aviso de vista protegida, da clic en "Habilitar edición".');
